@@ -226,6 +226,28 @@ void main() {
       ctrl.dispose();
     });
 
+    test('parseArea infers Vietnam default speed limits when OSM maxspeed is missing', () {
+      final raw = jsonEncode({
+        'elements': [
+          {
+            'type': 'way',
+            'tags': {'highway': 'trunk'},
+            'geometry': [
+              {'lat': 11.0700, 'lon': 106.2000},
+              {'lat': 11.0800, 'lon': 106.2000},
+            ],
+          },
+        ],
+      });
+      final area = parseArea(raw);
+      expect(area.roads.length, 1);
+      const pos = LatLng(11.0750, 106.2000);
+      expect(area.limitAt(pos, 0, Vehicle.car), 80);
+      expect(area.limitAt(pos, 0, Vehicle.moto), 60);
+      expect(area.limitAt(pos, 0, Vehicle.truck), 70);
+      expect(area.limitAt(pos, 0, Vehicle.moped), 40);
+    });
+
     test('overspeedTolerance suppresses minor exceedances until threshold', () {
       final ctrl = NavigationController();
       ctrl.audio.enabled = false;

@@ -665,6 +665,73 @@ class _DrivePageState extends State<DrivePage> {
     );
   }
 
+  /// Thẻ cảnh báo nổi bật khi vượt quá tốc độ hoặc sắp tới camera / biển báo.
+  Widget _buildLiveAlertStrip(NavigationController c) {
+    final alerts = <Widget>[];
+    if (c.isOverspeed) {
+      alerts.add(
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFD32F2F),
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: const [BoxShadow(blurRadius: 8, color: Colors.black38)],
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.gpp_maybe, color: Colors.white, size: 26),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'VƯỢT TỐC ĐỘ! ${c.speed} / ${c.limit} km/h — Hãy giảm tốc',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (c.activeWarning != null) {
+      alerts.add(
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(top: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          decoration: BoxDecoration(
+            color: const Color(0xFFE65100),
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: const [BoxShadow(blurRadius: 6, color: Colors.black26)],
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.photo_camera, color: Colors.white, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Phía trước: ${c.activeWarning!}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (alerts.isEmpty) return const SizedBox.shrink();
+    return Column(mainAxisSize: MainAxisSize.min, children: alerts);
+  }
+
   /// Cụm biển tốc độ vuông + tốc độ hiện tại (góc dưới trái giống ảnh mẫu).
   Widget _buildSpeedPill(NavigationController c) {
     final over = c.isOverspeed;
@@ -821,15 +888,21 @@ class _DrivePageState extends State<DrivePage> {
                   padding: const EdgeInsets.all(12),
                   child: Stack(
                     children: [
-                      // Trên cùng: Form A → B (khi chưa dẫn đường) hoặc Banner xanh ngọc (khi đang dẫn đường)
+                      // Trên cùng: Form A → B (khi chưa dẫn đường) hoặc Banner xanh ngọc + Thẻ cảnh báo vượt tốc độ/camera
                       Positioned(
                         top: 0,
                         left: 0,
                         right: 0,
                         child: PointerInterceptor(
-                          child: t == null
-                              ? _buildPlannerTopCard(c)
-                              : _buildNavBanner(c),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              t == null
+                                  ? _buildPlannerTopCard(c)
+                                  : _buildNavBanner(c),
+                              _buildLiveAlertStrip(c),
+                            ],
+                          ),
                         ),
                       ),
                       // Cột phải: Các nút tròn trắng tối giản chuẩn Google Maps 3D

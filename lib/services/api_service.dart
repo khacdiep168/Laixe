@@ -18,6 +18,7 @@ const overpassUrl = String.fromEnvironment(
   'OVERPASS_URL',
   defaultValue: 'https://overpass-api.de/api/interpreter',
 );
+const _overpassBackupUrl = 'https://overpass.kumi.systems/api/interpreter';
 
 const appHeaders = {'User-Agent': 'LaiXeAnToan/0.6 (https://laixeantoan.vn)'};
 
@@ -68,25 +69,46 @@ int _parseOneway(dynamic raw) {
   return 0;
 }
 
+/// Giới hạn tốc độ mặc định tại Việt Nam (Thông tư 38/2024/TT-BGTVT) khi OSM thiếu thẻ `maxspeed`.
+({int car, int moto})? _defaultVietnamSpeedByHighway(dynamic highwayTag) {
+  final hw = highwayTag?.toString().trim().toLowerCase() ?? '';
+  return switch (hw) {
+    'motorway' => (car: 100, moto: 70),
+    'trunk' || 'trunk_link' => (car: 80, moto: 60),
+    'primary' || 'primary_link' => (car: 60, moto: 50),
+    'secondary' || 'secondary_link' => (car: 50, moto: 50),
+    'tertiary' || 'tertiary_link' => (car: 50, moto: 50),
+    'residential' || 'unclassified' || 'living_street' => (car: 40, moto: 40),
+    _ => null,
+  };
+}
+
 Future<String> fetchAreaRaw(LatLng c, int radius) async {
   final at = '(around:$radius,${c.latitude},${c.longitude})';
-  final q = '[out:json][timeout:90];('
-      'way["highway"]["maxspeed"]$at;'
-      'way["highway"]["maxspeed:forward"]$at;'
-      'way["highway"]["maxspeed:backward"]$at;'
-      'node["highway"~"^(speed_camera|stop|give_way)\$"]$at;'
-      'node["traffic_sign"~"^(VN:|maxspeed|city_limit|danger|stop|give_way)"]$at;'
+  // Lấy toàn bộ đường cơ giới (kể cả khi OSM chưa gắn maxspeed để áp dụng chuẩn VN)
+  // kèm camera phạt nguội, biển dừng, nhường đường, đèn đỏ, khu dân cư.
+  final q = '[out:json][timeout:30];('
+      'way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential)\$"]$at;'
+      'node["highway"~"^(speed_camera|stop|give_way|traffic_signals|crossing)\$"]$at;'
+      'node["enforcement"="maxspeed"]$at;'
+      'node["traffic_sign"]$at;'
       ');out geom;';
-  final res = await _httpClient
-      .post(Uri.parse(overpassUrl), headers: _safeHeaders, body: {'data': q})
-      .timeout(const Duration(seconds: 95));
-  if (res.statusCode != 200) throw Exception('Overpass HTTP ${res.statusCode}');
-  final body = utf8.decode(res.bodyBytes);
-  final decoded = jsonDecode(body);
-  if (decoded is Map && decoded['remark'] != null) {
-    throw Exception('Overpass bị cắt dữ liệu: ${decoded['remark']}');
+
+  for (final url in [overpassUrl, _overpassBackupUrl]) {
+    try {
+      final res = await _httpClient
+          .post(Uri.parse(url), headers: _safeHeaders, body: {'data': q})
+          .timeout(const Duration(seconds: 25));
+      if (res.statusCode != 200) continue;
+      final body = utf8.decode(res.bodyBytes);
+      final decoded = jsonDecode(body);
+      if (decoded is Map && decoded['remark'] != null) continue;
+      return body;
+    } catch (_) {
+      // Thử máy chủ Overpass dự phòng tiếp theo.
+    }
   }
-  return body;
+  throw Exception('Không tải được dữ liệu Overpass');
 }
 
 /// Parse dữ liệu Overpass JSON thành [Area].
@@ -101,8 +123,12 @@ Area parseArea(String body) {
     final tags = (e['tags'] as Map?) ?? const {};
     if (e['type'] == 'way') {
       final base = parseMaxSpeed(tags['maxspeed']);
-      final fwd = parseMaxSpeed(tags['maxspeed:forward']) ?? base;
-      final bwd = parseMaxSpeed(tags['maxspeed:backward']) ?? base;
+      final explicitFwd = parseMaxSpeed(tags['maxspeed:forward']);
+      final explicitBwd = parseMaxSpeed(tags['maxspeed:backward']);
+      final hasExplicit = base != null || explicitFwd != null || explicitBwd != null;
+      final fallback = _defaultVietnamSpeedByHighway(tags['highway']);
+      final fwd = explicitFwd ?? base ?? fallback?.car;
+      final bwd = explicitBwd ?? base ?? fallback?.car;
       if (fwd == null && bwd == null) continue;
 
       final geom = e['geometry'] as List?;
@@ -117,12 +143,17 @@ Area parseArea(String body) {
         limitForward: fwd ?? bwd!,
         limitBackward: bwd ?? fwd!,
         oneway: _parseOneway(tags['oneway']),
-        motoLimit: parseMaxSpeed(tags['maxspeed:motorcycle']),
+        motoLimit: parseMaxSpeed(tags['maxspeed:motorcycle']) ??
+            (!hasExplicit ? fallback?.moto : null),
       ));
     } else if (e['type'] == 'node' && e['lat'] != null && e['lon'] != null) {
       final hw = tags['highway']?.toString();
       final ts = tags['traffic_sign']?.toString() ?? '';
-      final isCamera = hw == 'speed_camera';
+      final isCamera = hw == 'speed_camera' || tags['enforcement'] == 'maxspeed';
+      if (hw == 'traffic_signals' || hw == 'crossing') {
+        // Chỉ lấy camera và biển báo quan trọng để tránh báo dày đặc đèn đỏ.
+        continue;
+      }
       final label = isCamera
           ? 'camera phạt nguội'
           : hw == 'stop'

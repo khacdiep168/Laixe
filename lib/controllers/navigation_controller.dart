@@ -525,6 +525,7 @@ class NavigationController extends ChangeNotifier {
       _lastCamPos = focus;
       _lastCamHeading = heading;
       onCameraFollow?.call(focus, adaptiveZoom(speed), heading);
+      _refreshArea(focus);
     }
 
     audio.enqueue(
@@ -748,6 +749,7 @@ class NavigationController extends ChangeNotifier {
       final loc = LatLng(pos.latitude, pos.longitude);
       me = loc;
       onCameraFollow?.call(loc, adaptiveZoom(0), 0);
+      _refreshArea(loc);
       notifyListeners();
       return loc;
     } catch (_) {
@@ -805,7 +807,12 @@ class NavigationController extends ChangeNotifier {
 
   void toggleVoice() {
     audio.enabled = !audio.enabled;
-    if (!audio.enabled) audio.clear();
+    if (!audio.enabled) {
+      audio.clear();
+    } else {
+      // Đọc câu ngắn ngay trong thao tác chạm giúp mở khóa âm thanh TTS trên iOS Safari Web.
+      audio.enqueue('Đã bật cảnh báo giọng nói', priority: SpeechPriority.high);
+    }
     notifyListeners();
   }
 
