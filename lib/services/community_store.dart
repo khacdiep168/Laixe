@@ -9,9 +9,15 @@ import 'api_service.dart';
 /// URL máy chủ cộng đồng tùy chỉnh. Truyền qua --dart-define=COMMUNITY_API_URL=...
 const communityApiUrl = String.fromEnvironment('COMMUNITY_API_URL');
 
-/// Cấu hình Supabase PostgREST (ưu tiên nếu được truyền qua --dart-define).
-const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
-const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+/// Cấu hình Supabase PostgREST mặc định (có thể ghi đè qua --dart-define hoặc trong Cài đặt).
+const supabaseUrl = String.fromEnvironment(
+  'SUPABASE_URL',
+  defaultValue: 'https://sjanyvewarxdjqapnvhn.supabase.co',
+);
+const supabaseAnonKey = String.fromEnvironment(
+  'SUPABASE_ANON_KEY',
+  defaultValue: 'sb_publishable_Qtu18v7xGrJalXDR-JTa0w_BFx67BYm',
+);
 
 bool get hasSupabaseBackend =>
     supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
@@ -212,7 +218,8 @@ class CommunityStore {
   Map<String, String> get _supabaseHeaders => {
         ...appHeaders,
         'apikey': activeSupabaseKey,
-        'Authorization': 'Bearer $activeSupabaseKey',
+        if (activeSupabaseKey.startsWith('eyJ'))
+          'Authorization': 'Bearer $activeSupabaseKey',
         'Content-Type': 'application/json',
       };
 
