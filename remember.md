@@ -5,7 +5,7 @@
 > **Ngày cập nhật:** 24/12/2026  
 > **Thư mục dự án:** `e:\Vibe Coding\laixe`  
 > **Nền tảng:** Flutter (Android + iOS + Windows Desktop + Web/PWA GitHub Pages tại `https://khacdiep168.github.io/Laixe/`) — Flutter `3.50.4` (`C:\src\flutter`), `nuget.exe` (`C:\src\tools`)  
-> **Phiên bản hiện tại:** `0.6.0+6` (Đầy đủ **4 loại xe** gồm cả Xe tải 3D, **Bản đồ 3D WebGL MapLibre GL + OpenFreeMap** tự xoay thẳng theo đầu xe, nhập trực tiếp **A → B**, **Backend Supabase PostGIS đang hoạt động** tại `https://sjanyvewarxdjqapnvhn.supabase.co`, **Tra cứu phạt nguội CSGT**, **Cài đặt dung sai/camera/Supabase**, **GitHub Actions build Android APK + iOS IPA** tại `https://github.com/khacdiep168/Laixe`; `flutter analyze`: 0 lỗi / 0 cảnh báo; `flutter test`: 10/10 pass).
+> **Phiên bản hiện tại:** `0.7.0+7` (Bản đồ **3D WebGL MapLibre GL + Tòa nhà 3D** đồng bộ trên **cả 4 nền tảng iOS, Android, Windows, Web/PWA**; dẫn đường GPS thực tế + tính tốc độ/hướng thực trên Safari Web; giới hạn tốc độ chuẩn Thông tư 38/2024 cho mọi đường VN; tự đọc khi đổi giới hạn tốc độ; thẻ cảnh báo vượt tốc độ/camera nổi bật; **28 điểm camera/biển tốc độ toàn quốc** + RPC không gian PostGIS trên Supabase `https://sjanyvewarxdjqapnvhn.supabase.co`; GitHub Actions xuất Web + Android APK 3D + iOS IPA 3D tại `https://github.com/khacdiep168/Laixe`; `flutter analyze`: 0 lỗi; `flutter test`: 13/13 pass).
 
 ---
 
@@ -80,6 +80,11 @@ e:\Vibe Coding\laixe\
 - [x] **Tra cứu phạt nguội CSGT (`lib/ui/fine_lookup_page.dart`):** Lưu danh sách biển số xe cá nhân, sao chép nhanh biển số chuẩn hóa và mở trực tiếp cổng chính thức `csgt.vn` ngay trong app.
 - [x] **Cài đặt lái xe (`lib/ui/settings_page.dart`):** Tùy chỉnh dung sai vượt tốc độ (`+0/+3/+5 km/h`), khoảng cách báo trước camera (`300/400/600m`), tốc độ giả lập Demo (`40/58/75/95 km/h`) và nút đồng bộ backend cộng đồng.
 - [x] **CI/CD GitHub Actions (`.github/workflows/flutter_ci.yml`):** Tự động chạy `flutter analyze`, `flutter test` và build file **Android Release APK** trên đám mây.
+
+### Bản `0.7.0+7` (Đồng bộ 3D WebGL trên cả 4 nền tảng + Cảnh báo tốc độ VN + Mở rộng Camera toàn quốc)
+- [x] **Bản đồ 3D WebGL cho iOS `.ipa` & Android `.apk` (`webview_flutter`):** `map3d_view_io.dart` tải trực tiếp `assets/map3d.html` trên cả iOS, Android và Windows; `map3d_view_web.dart` tải qua iframe + `PointerInterceptor` trên Web/Safari.
+- [x] **Dẫn đường GPS thật & Cảnh báo chuyên nghiệp:** Tách nút chính **Bắt đầu đi (GPS)** và **Xem tuyến** (giả lập chuyển vào menu ⋮); tự tính tốc độ & hướng thật khi Safari Web trả `pos.speed = 0`; tự áp dụng giới hạn tốc độ chuẩn Thông tư 38/2024 khi OSM thiếu `maxspeed`; tự đọc giọng nói khi đổi giới hạn tốc độ; thẻ cảnh báo đỏ/cam nổi bật khi vượt tốc độ hoặc gặp camera.
+- [x] **Kho dữ liệu Supabase PostGIS mở rộng:** Nạp **28 điểm camera & biển tốc độ** trên các trục QL.22, TP.HCM, QL.51, Cao tốc Long Thành – Dầu Giây, Trung Lương, Hà Nội, Đà Nẵng kèm hàm RPC `get_nearby_reports`.
 
 ---
 

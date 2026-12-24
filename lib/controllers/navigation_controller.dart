@@ -89,6 +89,7 @@ class NavigationController extends ChangeNotifier {
 
   DateTime _lastLoad = DateTime(0);
   DateTime _lastOver = DateTime(0);
+  DateTime _lastLimitAnnounce = DateTime(0);
   DateTime _lastRoute = DateTime(0);
 
   // Thống kê chuyến đi đang chạy
@@ -291,6 +292,20 @@ class NavigationController extends ChangeNotifier {
                 : r.speedLimit!);
         break;
       }
+    }
+
+    // Thông báo giọng nói khi đi vào đoạn đường có giới hạn tốc độ mới (giống Vietmap Live).
+    final prevLimit = limit;
+    if (kmh >= 15 &&
+        newLimit != null &&
+        prevLimit != null &&
+        newLimit != prevLimit &&
+        now.difference(_lastLimitAnnounce).inSeconds >= 10) {
+      _lastLimitAnnounce = now;
+      audio.enqueue(
+        'Giới hạn tốc độ mới $newLimit ki lô mét trên giờ',
+        priority: SpeechPriority.high,
+      );
     }
 
     me = here;

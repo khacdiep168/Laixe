@@ -1,19 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:webview_windows/webview_windows.dart';
+import 'package:webview_flutter/webview_flutter.dart' as mobile_wv;
+import 'package:webview_windows/webview_windows.dart' as win_wv;
 import '../../controllers/navigation_controller.dart';
-import '../../core/theme.dart';
 import '../../models/models.dart';
 import '../../services/community_store.dart';
-import '../../services/offline_store.dart';
 import 'community_sheets.dart';
-import 'vehicle_marker.dart';
 
 class Map3dBridge {
   void Function(LatLng center, double zoom, double bearing, bool is3d, bool animate)?
@@ -35,6 +31,8 @@ class Map3dBridge {
   Future<LatLng?> getCenter() async => _onGetCenter?.call();
 }
 
+/// Widget bản đồ 3D WebGL thật (MapLibre GL + Tòa nhà 3D OpenFreeMap)
+/// chạy thống nhất trên cả **Windows (`webview_windows`)**, **iOS & Android (`webview_flutter`)**.
 class Map3dView extends StatefulWidget {
   const Map3dView({
     super.key,
@@ -54,16 +52,15 @@ class Map3dView extends StatefulWidget {
 }
 
 class _Map3dViewState extends State<Map3dView> {
-  bool get _useWebView3d =>
+  bool get _isWindows =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
-  final _wv = WebviewController();
-  final _fallbackMap = MapController();
+  win_wv.WebviewController? _winWv;
+  mobile_wv.WebViewController? _mobileWv;
+  StreamSubscription<dynamic>? _winMsgSub;
 
-  StreamSubscription<dynamic>? _msgSub;
-  bool _wvReady = false;
+  bool _viewReady = false;
   bool _mapJsReady = false;
-  bool _fallbackReady = false;
 
   Trip? _lastTrip;
   LatLng? _lastOrigin;
@@ -77,74 +74,85 @@ class _Map3dViewState extends State<Map3dView> {
     super.initState();
     widget.controller.addListener(_syncToMap);
     _bindBridge();
-    if (_useWebView3d) {
-      _initWebView();
+    if (_isWindows) {
+      _initWindowsWebView();
+    } else {
+      _initMobileWebView();
+    }
+  }
+
+  void _runJs(String script) {
+    if (!_mapJsReady) return;
+    if (_isWindows) {
+      _winWv?.executeScript(script);
+    } else {
+      _mobileWv?.runJavaScript(script);
     }
   }
 
   void _bindBridge() {
     widget.bridge._onCamera = (center, zoom, bearing, is3d, animate) {
-      if (_useWebView3d) {
-        if (!_mapJsReady) return;
-        final pitch = is3d ? 62.0 : 0.0;
-        _wv.executeScript(
-          'window.setCamera(${center.latitude}, ${center.longitude}, '
-          '${zoom.toStringAsFixed(2)}, ${bearing.toStringAsFixed(1)}, '
-          '${pitch.toStringAsFixed(1)}, ${animate ? 'true' : 'false'});',
-        );
-      } else if (_fallbackReady) {
-        _fallbackMap.moveAndRotate(center, zoom, -bearing);
-      }
+      final pitch = is3d ? 62.0 : 0.0;
+      _runJs(
+        'window.setCamera(${center.latitude}, ${center.longitude}, '
+        '${zoom.toStringAsFixed(2)}, ${bearing.toStringAsFixed(1)}, '
+        '${pitch.toStringAsFixed(1)}, ${animate ? 'true' : 'false'});',
+      );
     };
 
     widget.bridge._onFitBounds = (points) {
       if (points.length < 2) return;
-      if (_useWebView3d) {
-        if (!_mapJsReady) return;
-        final coords = [
-          for (final p in points) [p.longitude, p.latitude]
-        ];
-        _wv.executeScript('window.fitRouteBounds(${jsonEncode(coords)});');
-      } else if (_fallbackReady) {
-        _fallbackMap.rotate(0);
-        _fallbackMap.fitCamera(
-          CameraFit.bounds(
-            bounds: LatLngBounds.fromPoints(points),
-            padding: const EdgeInsets.fromLTRB(48, 170, 48, 170),
-          ),
-        );
-      }
+      final coords = [
+        for (final p in points) [p.longitude, p.latitude]
+      ];
+      _runJs('window.fitRouteBounds(${jsonEncode(coords)});');
     };
 
     widget.bridge._onGetCenter = () async {
-      if (_useWebView3d && _mapJsReady) {
-        try {
-          final raw = await _wv.executeScript('window.getMapCenter();');
-          if (raw is String) {
-            final clean = raw.startsWith('"') ? jsonDecode(raw) as String : raw;
-            final j = jsonDecode(clean) as Map<String, dynamic>;
-            return LatLng(
-              (j['lat'] as num).toDouble(),
-              (j['lon'] as num).toDouble(),
-            );
-          }
-        } catch (_) {}
-      } else if (_fallbackReady) {
-        return _fallbackMap.camera.center;
-      }
+      if (!_mapJsReady) return null;
+      try {
+        final raw = _isWindows
+            ? await _winWv?.executeScript('window.getMapCenter();')
+            : await _mobileWv?.runJavaScriptReturningResult('window.getMapCenter();');
+        if (raw is String) {
+          final clean = raw.startsWith('"') ? jsonDecode(raw) as String : raw;
+          final j = jsonDecode(clean) as Map<String, dynamic>;
+          return LatLng(
+            (j['lat'] as num).toDouble(),
+            (j['lon'] as num).toDouble(),
+          );
+        }
+      } catch (_) {}
       return null;
     };
   }
 
-  Future<void> _initWebView() async {
+  Future<void> _initWindowsWebView() async {
     try {
-      await _wv.initialize();
-      await _wv.setPopupWindowPolicy(WebviewPopupWindowPolicy.deny);
-      _msgSub = _wv.webMessage.listen(_handleJsMessage);
+      final wv = win_wv.WebviewController();
+      _winWv = wv;
+      await wv.initialize();
+      await wv.setPopupWindowPolicy(win_wv.WebviewPopupWindowPolicy.deny);
+      _winMsgSub = wv.webMessage.listen(_handleJsMessage);
 
       final html = await rootBundle.loadString('assets/map3d.html');
-      await _wv.loadStringContent(html);
-      if (mounted) setState(() => _wvReady = true);
+      await wv.loadStringContent(html);
+      if (mounted) setState(() => _viewReady = true);
+    } catch (_) {}
+  }
+
+  Future<void> _initMobileWebView() async {
+    try {
+      final wv = mobile_wv.WebViewController()
+        ..setJavaScriptMode(mobile_wv.JavaScriptMode.unrestricted)
+        ..setBackgroundColor(const Color(0xFFE9EEF3))
+        ..addJavaScriptChannel(
+          'FlutterMap',
+          onMessageReceived: (msg) => _handleJsMessage(msg.message),
+        );
+      _mobileWv = wv;
+      await wv.loadFlutterAsset('assets/map3d.html');
+      if (mounted) setState(() => _viewReady = true);
     } catch (_) {}
   }
 
@@ -186,17 +194,17 @@ class _Map3dViewState extends State<Map3dView> {
   }
 
   void _syncToMap() {
-    if (!_useWebView3d || !_mapJsReady) return;
+    if (!_mapJsReady) return;
     final c = widget.controller;
 
     if (_lastDark != widget.isDark) {
       _lastDark = widget.isDark;
-      _wv.executeScript('window.setNightMode(${widget.isDark});');
+      _runJs('window.setNightMode(${widget.isDark});');
     }
 
     if (_last3d != c.is3dMode) {
       _last3d = c.is3dMode;
-      _wv.executeScript('window.set3dMode(${c.is3dMode});');
+      _runJs('window.set3dMode(${c.is3dMode});');
     }
 
     if (!identical(_lastTrip, c.trip) ||
@@ -211,13 +219,13 @@ class _Map3dViewState extends State<Map3dView> {
       final orig =
           c.origin == null ? null : [c.origin!.longitude, c.origin!.latitude];
       final dest = c.goal == null ? null : [c.goal!.longitude, c.goal!.latitude];
-      _wv.executeScript(
+      _runJs(
         'window.setRoute(${jsonEncode(coords)}, ${jsonEncode(orig)}, ${jsonEncode(dest)});',
       );
     }
 
     if (c.me != null) {
-      _wv.executeScript(
+      _runJs(
         'window.setVehicle(${c.me!.latitude}, ${c.me!.longitude}, '
         '${c.heading.toStringAsFixed(1)}, "${c.vehicle.name}", '
         '${c.useVehicleIcon}, ${c.headingUp});',
@@ -249,7 +257,7 @@ class _Map3dViewState extends State<Map3dView> {
                 : _emoji(r.type),
           },
       ];
-      _wv.executeScript(
+      _runJs(
         'window.setMarkers(${jsonEncode(alertsJson)}, ${jsonEncode(commJson)});',
       );
     }
@@ -269,100 +277,31 @@ class _Map3dViewState extends State<Map3dView> {
   @override
   void dispose() {
     widget.controller.removeListener(_syncToMap);
-    _msgSub?.cancel();
-    if (_useWebView3d) _wv.dispose();
-    _fallbackMap.dispose();
+    _winMsgSub?.cancel();
+    _winWv?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_useWebView3d) {
-      if (!_wvReady) {
-        return const Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CircularProgressIndicator(),
-              SizedBox(height: 12),
-              Text('Đang khởi động bản đồ 3D WebGL…'),
-            ],
-          ),
-        );
-      }
-      return Webview(_wv);
-    }
-
-    return ListenableBuilder(
-      listenable: widget.controller,
-      builder: (_, __) {
-        final c = widget.controller;
-        final t = c.trip;
-        final tileLayer = TileLayer(
-          urlTemplate: tileUrl,
-          tileProvider: c.storeReady ? OfflineTiles(c.store) : null,
-          userAgentPackageName: 'vn.laixeantoan.app',
-        );
-        return FlutterMap(
-          mapController: _fallbackMap,
-          options: MapOptions(
-            initialCenter: const LatLng(10.7769, 106.7009),
-            initialZoom: 15,
-            onMapReady: () => _fallbackReady = true,
-            onPositionChanged: (_, hasGesture) {
-              if (hasGesture && c.followUser) c.setFollowUser(false);
-            },
-          ),
+    if (!_viewReady) {
+      return const Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            if (widget.isDark)
-              ColorFiltered(colorFilter: AppThemes.darkMapFilter, child: tileLayer)
-            else
-              tileLayer,
-            if (t != null)
-              PolylineLayer(
-                polylines: [
-                  Polyline(
-                    points: t.points,
-                    strokeWidth: 8,
-                    borderStrokeWidth: 2,
-                    borderColor: Colors.white,
-                    color: const Color(0xFF3B5BFF),
-                  ),
-                ],
-              ),
-            MarkerLayer(
-              markers: [
-                if (c.origin != null)
-                  Marker(
-                    point: c.origin!,
-                    width: 30,
-                    height: 30,
-                    child: const Icon(Icons.trip_origin, color: Colors.blue),
-                  ),
-                if (c.goal != null)
-                  Marker(
-                    point: c.goal!,
-                    width: 34,
-                    height: 34,
-                    child: const Icon(Icons.flag_circle, color: Colors.green, size: 32),
-                  ),
-                if (c.me != null)
-                  Marker(
-                    point: c.me!,
-                    width: 58,
-                    height: 58,
-                    child: VehicleMarker(
-                      vehicle: c.vehicle,
-                      useVehicleIcon: c.useVehicleIcon,
-                      is3dMode: c.is3dMode,
-                      rotationRad: c.headingUp ? 0 : (c.heading * math.pi / 180),
-                    ),
-                  ),
-              ],
-            ),
+            CircularProgressIndicator(),
+            SizedBox(height: 12),
+            Text('Đang khởi động bản đồ 3D WebGL…'),
           ],
-        );
-      },
-    );
+        ),
+      );
+    }
+    if (_isWindows && _winWv != null) {
+      return win_wv.Webview(_winWv!);
+    }
+    if (_mobileWv != null) {
+      return mobile_wv.WebViewWidget(controller: _mobileWv!);
+    }
+    return const SizedBox.shrink();
   }
 }

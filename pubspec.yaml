@@ -1,7 +1,7 @@
 name: lai_xe_an_toan
 description: Dẫn đường 3D kèm cảnh báo tốc độ, biển báo, camera phạt nguội tại Việt Nam
 publish_to: none
-version: 0.6.0+6
+version: 0.7.0+7
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
@@ -19,6 +19,7 @@ dependencies:
   path_provider: ^2.1.4
   connectivity_plus: ^6.1.0
   webview_windows: ^0.4.0
+  webview_flutter: ^4.10.0
   web: ^1.1.0
   pointer_interceptor: ^0.10.1+2
 
