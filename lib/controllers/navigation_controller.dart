@@ -64,6 +64,8 @@ class NavigationController extends ChangeNotifier {
   double simSpeedKmh = 58;
 
   LatLng? me;
+  LatLng? _lastCamPos;
+  double _lastCamHeading = -999;
   LatLng? _loadedAt;
   LatLng? origin; // Điểm đi A (null = đi từ vị trí hiện tại)
   LatLng? goal;   // Điểm đến B
@@ -150,19 +152,25 @@ class NavigationController extends ChangeNotifier {
     simSpeedKmh = prefs.getDouble('sim_speed') ?? 58;
     notifyListeners();
 
-    if (!await Geolocator.isLocationServiceEnabled()) {
-      notice = 'Chưa có GPS • Dùng tìm đường A→B hoặc bấm Play Demo';
-      notifyListeners();
-      return;
-    }
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        notice = 'Chưa có GPS • Dùng tìm đường A→B hoặc bấm Play Demo';
+        notifyListeners();
+        return;
+      }
 
-    var perm = await Geolocator.checkPermission();
-    if (perm == LocationPermission.denied) {
-      perm = await Geolocator.requestPermission();
-    }
-    if (perm == LocationPermission.denied ||
-        perm == LocationPermission.deniedForever) {
-      notice = 'Chưa cấp quyền vị trí • Dùng A→B hoặc bấm Play Demo';
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm == LocationPermission.denied ||
+          perm == LocationPermission.deniedForever) {
+        notice = 'Chưa cấp quyền vị trí • Dùng A→B hoặc bấm Play Demo';
+        notifyListeners();
+        return;
+      }
+    } catch (_) {
+      notice = 'Chưa có quyền GPS • Dùng tìm đường A→B hoặc bấm Play Demo';
       notifyListeners();
       return;
     }
@@ -253,9 +261,16 @@ class NavigationController extends ChangeNotifier {
     notice = simulator.isRunning ? 'Đang chạy giả lập (Demo)' : '';
 
     if (followUser) {
-      final z = adaptiveZoom(kmh);
+      final movedEnough = _lastCamPos == null ||
+          dist.as(LengthUnit.Meter, _lastCamPos!, here) >= 3.0;
       final bearing = (headingUp && hasHeading) ? heading : 0.0;
-      onCameraFollow?.call(here, z, bearing);
+      final turnedEnough = angleDiff(_lastCamHeading, bearing) >= 4.0;
+      if (movedEnough || turnedEnough) {
+        _lastCamPos = here;
+        _lastCamHeading = bearing;
+        final z = adaptiveZoom(kmh);
+        onCameraFollow?.call(here, z, bearing);
+      }
     }
 
     if (!simulator.isRunning) {
@@ -452,9 +467,17 @@ class NavigationController extends ChangeNotifier {
 
     // Nếu đi từ điểm A khác vị trí hiện tại, tạm mở góc nhìn bao trọn toàn tuyến A → B.
     final fromCurrent = me != null && dist(me!, from) < 100;
+    if (readyTrip.points.length >= 2) {
+      heading = (dist.bearing(readyTrip.points[0], readyTrip.points[1]) + 360) % 360;
+      hasHeading = true;
+    }
     followUser = fromCurrent;
     notifyListeners();
-    if (!fromCurrent && readyTrip.points.length >= 2) {
+    if (fromCurrent && me != null) {
+      _lastCamPos = me;
+      _lastCamHeading = headingUp ? heading : 0.0;
+      onCameraFollow?.call(me!, adaptiveZoom(speed), _lastCamHeading);
+    } else if (readyTrip.points.length >= 2) {
       onFitRouteBounds?.call(readyTrip.points);
     }
 

@@ -209,23 +209,31 @@ String _turnText(Map m) {
 }
 
 /// Giải mã polyline độ chính xác 6 chữ số của Valhalla.
+/// Dùng phép toán số học `-((value >> 1) + 1)` thay cho `~` để tránh lỗi
+/// unsigned 32-bit của JavaScript trên Flutter Web (dart2js).
 List<LatLng> decodePolyline6(String s) {
   final out = <LatLng>[];
   var i = 0, lat = 0, lon = 0;
   int next() {
-    var shift = 0, value = 0, b = 0;
+    var mult = 1, value = 0, b = 0;
     do {
+      if (i >= s.length) break;
       b = s.codeUnitAt(i++) - 63;
-      value |= (b & 0x1f) << shift;
-      shift += 5;
+      value += (b & 0x1f) * mult;
+      mult *= 32;
     } while (b >= 0x20);
-    return (value & 1) != 0 ? ~(value >> 1) : value >> 1;
+    final half = value ~/ 2;
+    return (value % 2) != 0 ? -(half + 1) : half;
   }
 
   while (i < s.length) {
     lat += next();
     lon += next();
-    out.add(LatLng(lat / 1e6, lon / 1e6));
+    final dLat = lat / 1e6;
+    final dLon = lon / 1e6;
+    if (dLat >= -90 && dLat <= 90 && dLon >= -180 && dLon <= 180) {
+      out.add(LatLng(dLat, dLon));
+    }
   }
   return out;
 }
@@ -353,7 +361,7 @@ Future<Trip> _findRouteOsrm(
   final uri = Uri.parse(
     'https://router.project-osrm.org/route/v1/driving/'
     '${from.longitude},${from.latitude};${to.longitude},${to.latitude}'
-    '?overview=full&geometries=polyline6&steps=true',
+    '?overview=full&geometries=geojson&steps=true',
   );
   final res = await _httpClient
       .get(uri, headers: _safeHeaders)
@@ -364,7 +372,12 @@ Future<Trip> _findRouteOsrm(
   final routes = data['routes'] as List?;
   if (routes == null || routes.isEmpty) throw Exception('OSRM không có tuyến');
   final r = routes[0] as Map<String, dynamic>;
-  final points = decodePolyline6(r['geometry'] as String);
+  final rawCoords = (r['geometry']?['coordinates'] as List?) ?? const [];
+  final points = <LatLng>[
+    for (final c in rawCoords)
+      LatLng((c[1] as num).toDouble(), (c[0] as num).toDouble()),
+  ];
+  if (points.length < 2) throw Exception('OSRM không có tọa độ');
   final legs = (r['legs'] as List?) ?? const [];
   final rawSteps =
       legs.isNotEmpty ? ((legs[0]['steps'] as List?) ?? const []) : const [];

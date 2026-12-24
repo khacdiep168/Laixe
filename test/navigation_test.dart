@@ -195,6 +195,21 @@ void main() {
       expect(dist.as(LengthUnit.Meter, origin, ahead), closeTo(100, 2));
     });
 
+    test('decodePolyline6 handles negative deltas safely across VM and Web JS', () {
+      // Đoạn shape thực tế hoàn chỉnh từ Valhalla (Mộc Bài -> TP.HCM, có cả delta âm và dương)
+      const sample = 'm~acTqikoiEAC~FiBfEtPbAbBnAhA';
+      final pts = decodePolyline6(sample);
+      expect(pts.length, greaterThanOrEqualTo(5));
+      for (final p in pts) {
+        expect(p.latitude, inInclusiveRange(10.0, 12.0));
+        expect(p.longitude, inInclusiveRange(105.0, 108.0));
+      }
+      final rem = computeRemainingDistances(pts);
+      // Đoạn mẫu ngắn < 5 km, tuyệt đối không bao giờ nhảy hàng triệu km.
+      expect(rem.first, greaterThan(10));
+      expect(rem.first, lessThan(5000));
+    });
+
     test('overspeedTolerance suppresses minor exceedances until threshold', () {
       final ctrl = NavigationController();
       ctrl.audio.enabled = false;

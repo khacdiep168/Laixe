@@ -563,8 +563,23 @@ class _DrivePageState extends State<DrivePage> {
     );
   }
 
+  IconData _turnIconFor(String text) {
+    final t = text.toLowerCase();
+    if (t.contains('đến nơi')) return Icons.flag;
+    if (t.contains('quay đầu')) return Icons.u_turn_left;
+    if (t.contains('vòng xuyến')) return Icons.roundabout_right;
+    if (t.contains('ngoặt trái')) return Icons.turn_sharp_left;
+    if (t.contains('chếch trái')) return Icons.turn_slight_left;
+    if (t.contains('trái')) return Icons.turn_left;
+    if (t.contains('ngoặt phải')) return Icons.turn_sharp_right;
+    if (t.contains('chếch phải')) return Icons.turn_slight_right;
+    if (t.contains('phải')) return Icons.turn_right;
+    return Icons.straight;
+  }
+
   /// Banner dẫn đường màu xanh ngọc đậm giống ảnh mẫu Google Maps 3D.
   Widget _buildNavBanner(NavigationController c) {
+    final instr = c.currentInstruction;
     return Container(
       decoration: BoxDecoration(
         color: const Color(0xFF0D6E5B),
@@ -580,14 +595,14 @@ class _DrivePageState extends State<DrivePage> {
             padding: const EdgeInsets.fromLTRB(16, 14, 14, 12),
             child: Row(
               children: [
-                const Icon(Icons.turn_right, color: Colors.white, size: 36),
+                Icon(_turnIconFor(instr), color: Colors.white, size: 36),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        c.currentInstruction,
+                        instr,
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 20,
