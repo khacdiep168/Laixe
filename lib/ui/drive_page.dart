@@ -45,6 +45,7 @@ class _DrivePageState extends State<DrivePage> {
   bool _editingFrom = false;
   bool _searching = false;
   bool _routing = false;
+  bool _locatingGps = false;
   List<PlaceResult> _suggestions = [];
 
   @override
@@ -127,6 +128,30 @@ class _DrivePageState extends State<DrivePage> {
     });
   }
 
+  /// Chọn vị trí GPS hiện tại điền trực tiếp vào ô Điểm đi (A) hoặc Điểm đến (B).
+  Future<void> _useCurrentGps({required bool forFrom}) async {
+    setState(() => _locatingGps = true);
+    final loc = await _ctrl.fetchCurrentGps();
+    if (!mounted) return;
+    setState(() => _locatingGps = false);
+    if (loc == null) return;
+
+    final place = PlaceResult(name: 'Vị trí hiện tại của tôi (GPS)', pos: loc);
+    setState(() {
+      if (forFrom) {
+        _fromPlace = place;
+        _fromCtrl.text = place.name;
+        _fromFocus.unfocus();
+      } else {
+        _toPlace = place;
+        _toCtrl.text = place.name;
+        _toFocus.unfocus();
+      }
+      _suggestions = [];
+    });
+    _toast('Đã chọn vị trí hiện tại theo GPS');
+  }
+
   /// Tự động tìm tọa độ A và B (kể cả khi người dùng chỉ gõ chữ mà chưa bấm gợi ý) rồi dẫn đường.
   Future<void> _executeRouteAB({required bool simulate}) async {
     _fromFocus.unfocus();
@@ -141,11 +166,14 @@ class _DrivePageState extends State<DrivePage> {
       PlaceResult? from = _fromPlace;
       final fromText = _fromCtrl.text.trim();
       if (from == null) {
-        if (fromText.isEmpty || fromText == 'Vị trí hiện tại của tôi') {
-          if (_ctrl.me != null) {
-            from = PlaceResult(name: 'Vị trí hiện tại của tôi', pos: _ctrl.me!);
+        if (fromText.isEmpty || fromText.startsWith('Vị trí hiện tại')) {
+          final gps = await _ctrl.fetchCurrentGps();
+          if (gps != null) {
+            from = PlaceResult(name: 'Vị trí hiện tại của tôi (GPS)', pos: gps);
+            _fromPlace = from;
+            _fromCtrl.text = from.name;
           } else {
-            _toast('Hãy nhập Điểm đi (A) vì máy chưa có tín hiệu GPS');
+            _toast('Hãy nhập Điểm đi (A) hoặc cấp quyền GPS');
             return;
           }
         } else {
@@ -365,21 +393,44 @@ class _DrivePageState extends State<DrivePage> {
                             decoration: InputDecoration(
                               hintText: c.me != null
                                   ? 'Điểm đi (A) — Mặc định: Vị trí hiện tại'
-                                  : 'Nhập Điểm đi (A), VD: Chợ Bến Thành',
+                                  : 'Nhập Điểm đi (A) hoặc bấm biểu tượng GPS',
                               prefixIcon: const Icon(
                                 Icons.trip_origin,
                                 color: Color(0xFF1E88E5),
                                 size: 20,
                               ),
-                              suffixIcon: _fromCtrl.text.isNotEmpty
-                                  ? IconButton(
+                              suffixIcon: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    tooltip: 'Lấy vị trí hiện tại (GPS)',
+                                    icon: _locatingGps
+                                        ? const SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          )
+                                        : const Icon(
+                                            Icons.my_location,
+                                            color: Color(0xFF1E88E5),
+                                            size: 20,
+                                          ),
+                                    onPressed: _locatingGps
+                                        ? null
+                                        : () => _useCurrentGps(forFrom: true),
+                                  ),
+                                  if (_fromCtrl.text.isNotEmpty)
+                                    IconButton(
                                       icon: const Icon(Icons.clear, size: 18),
                                       onPressed: () {
                                         _fromCtrl.clear();
                                         setState(() => _fromPlace = null);
                                       },
-                                    )
-                                  : null,
+                                    ),
+                                ],
+                              ),
                               isDense: true,
                               contentPadding: const EdgeInsets.symmetric(
                                 horizontal: 10,

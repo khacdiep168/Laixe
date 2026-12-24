@@ -19,7 +19,10 @@ const overpassUrl = String.fromEnvironment(
   defaultValue: 'https://overpass-api.de/api/interpreter',
 );
 
-const appHeaders = {'User-Agent': 'LaiXeAnToan/0.2 (https://laixeantoan.vn)'};
+const appHeaders = {'User-Agent': 'LaiXeAnToan/0.6 (https://laixeantoan.vn)'};
+
+/// Trình duyệt Web cấm đặt header `User-Agent` trong Fetch API (gây lỗi CORS).
+Map<String, String> get _safeHeaders => kIsWeb ? const {} : appHeaders;
 
 final http.Client _httpClient = http.Client();
 
@@ -75,7 +78,7 @@ Future<String> fetchAreaRaw(LatLng c, int radius) async {
       'node["traffic_sign"~"^(VN:|maxspeed|city_limit|danger|stop|give_way)"]$at;'
       ');out geom;';
   final res = await _httpClient
-      .post(Uri.parse(overpassUrl), headers: appHeaders, body: {'data': q})
+      .post(Uri.parse(overpassUrl), headers: _safeHeaders, body: {'data': q})
       .timeout(const Duration(seconds: 95));
   if (res.statusCode != 200) throw Exception('Overpass HTTP ${res.statusCode}');
   final body = utf8.decode(res.bodyBytes);
@@ -167,7 +170,7 @@ Future<List<PlaceResult>> searchPlaces(String query, {LatLng? near}) async {
 
   final uri = Uri.parse(nominatimUrl).replace(queryParameters: params);
   final res = await _httpClient
-      .get(uri, headers: appHeaders)
+      .get(uri, headers: _safeHeaders)
       .timeout(const Duration(seconds: 15));
   if (res.statusCode != 200) throw Exception('Nominatim HTTP ${res.statusCode}');
 
@@ -233,6 +236,25 @@ Future<Trip> findRoute(
   Vehicle v, {
   String destinationName = '',
 }) async {
+  try {
+    return await _findRouteValhalla(
+      from,
+      to,
+      v,
+      destinationName: destinationName,
+    );
+  } catch (_) {
+    // Dự phòng tự động sang OSRM (hỗ trợ CORS đầy đủ cho Safari/Web).
+    return _findRouteOsrm(from, to, destinationName: destinationName);
+  }
+}
+
+Future<Trip> _findRouteValhalla(
+  LatLng from,
+  LatLng to,
+  Vehicle v, {
+  String destinationName = '',
+}) async {
   // motor_scooter tránh cao tốc; truck tránh đường cấm tải/cầu thấp; auto cho ô tô con.
   final costing = switch (v) {
     Vehicle.car => 'auto',
@@ -240,27 +262,38 @@ Future<Trip> findRoute(
     Vehicle.moto || Vehicle.moped => 'motor_scooter',
   };
   final isScooter = v == Vehicle.moto || v == Vehicle.moped;
-  final res = await _httpClient
-      .post(
-        Uri.parse(valhallaUrl),
-        headers: {...appHeaders, 'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'locations': [
-            {'lat': from.latitude, 'lon': from.longitude},
-            {'lat': to.latitude, 'lon': to.longitude},
-          ],
-          'costing': costing,
-          if (isScooter)
-            'costing_options': {
-              costing: {
-                'top_speed': v == Vehicle.moto ? 60 : 40,
-                'use_primary': v == Vehicle.moto ? 0.8 : 0.4,
-              }
-            },
-          'directions_type': 'maneuvers',
-        }),
-      )
-      .timeout(const Duration(seconds: 20));
+  final payload = {
+    'locations': [
+      {'lat': from.latitude, 'lon': from.longitude},
+      {'lat': to.latitude, 'lon': to.longitude},
+    ],
+    'costing': costing,
+    if (isScooter)
+      'costing_options': {
+        costing: {
+          'top_speed': v == Vehicle.moto ? 60 : 40,
+          'use_primary': v == Vehicle.moto ? 0.8 : 0.4,
+        }
+      },
+    'directions_type': 'maneuvers',
+  };
+
+  // Trên Web dùng GET ?json=... để tránh CORS preflight bị chặn trên Safari/Chrome.
+  final http.Response res;
+  if (kIsWeb) {
+    final uri = Uri.parse(valhallaUrl)
+        .replace(queryParameters: {'json': jsonEncode(payload)});
+    res = await _httpClient.get(uri).timeout(const Duration(seconds: 15));
+  } else {
+    res = await _httpClient
+        .post(
+          Uri.parse(valhallaUrl),
+          headers: {...appHeaders, 'Content-Type': 'application/json'},
+          body: jsonEncode(payload),
+        )
+        .timeout(const Duration(seconds: 20));
+  }
+
   if (res.statusCode != 200) throw Exception('Valhalla HTTP ${res.statusCode}');
 
   final trip = jsonDecode(utf8.decode(res.bodyBytes))['trip'];
@@ -284,6 +317,82 @@ Future<Trip> findRoute(
     steps,
     (trip['summary']['length'] as num).toDouble(),
     (trip['summary']['time'] as num).toDouble() / 60,
+    destinationName: destinationName,
+  );
+}
+
+String _osrmTurnText(Map step) {
+  final m = (step['maneuver'] as Map?) ?? const {};
+  final type = m['type']?.toString() ?? '';
+  final mod = m['modifier']?.toString() ?? '';
+  final name = step['name']?.toString() ?? '';
+  if (type == 'arrive') return 'đến nơi';
+  final action = switch (type) {
+    'roundabout' || 'rotary' =>
+      'đi vào vòng xuyến, lối ra ${m['exit'] ?? ''}'.trim(),
+    'uturn' => 'quay đầu',
+    _ => switch (mod) {
+        'right' => 'rẽ phải',
+        'slight right' => 'chếch phải',
+        'sharp right' => 'ngoặt phải',
+        'left' => 'rẽ trái',
+        'slight left' => 'chếch trái',
+        'sharp left' => 'ngoặt trái',
+        'uturn' => 'quay đầu',
+        _ => 'đi tiếp',
+      },
+  };
+  return name.isEmpty ? action : '$action vào $name';
+}
+
+Future<Trip> _findRouteOsrm(
+  LatLng from,
+  LatLng to, {
+  String destinationName = '',
+}) async {
+  final uri = Uri.parse(
+    'https://router.project-osrm.org/route/v1/driving/'
+    '${from.longitude},${from.latitude};${to.longitude},${to.latitude}'
+    '?overview=full&geometries=polyline6&steps=true',
+  );
+  final res = await _httpClient
+      .get(uri, headers: _safeHeaders)
+      .timeout(const Duration(seconds: 20));
+  if (res.statusCode != 200) throw Exception('OSRM HTTP ${res.statusCode}');
+
+  final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+  final routes = data['routes'] as List?;
+  if (routes == null || routes.isEmpty) throw Exception('OSRM không có tuyến');
+  final r = routes[0] as Map<String, dynamic>;
+  final points = decodePolyline6(r['geometry'] as String);
+  final legs = (r['legs'] as List?) ?? const [];
+  final rawSteps =
+      legs.isNotEmpty ? ((legs[0]['steps'] as List?) ?? const []) : const [];
+
+  final steps = <NavStep>[];
+  for (final s in rawSteps) {
+    final loc = (s['maneuver']?['location'] as List?);
+    if (loc == null || loc.length < 2) continue;
+    final pos = LatLng((loc[1] as num).toDouble(), (loc[0] as num).toDouble());
+    // Tìm chỉ số gần nhất trên polyline cho bước rẽ OSRM.
+    var bestIdx = 0;
+    var bestD = double.infinity;
+    for (var i = 0; i < points.length; i++) {
+      final d = (points[i].latitude - pos.latitude).abs() +
+          (points[i].longitude - pos.longitude).abs();
+      if (d < bestD) {
+        bestD = d;
+        bestIdx = i;
+      }
+    }
+    steps.add(NavStep(pos, _osrmTurnText(s as Map), shapeIndex: bestIdx));
+  }
+
+  return Trip(
+    points,
+    steps,
+    ((r['distance'] as num).toDouble()) / 1000.0,
+    ((r['duration'] as num).toDouble()) / 60.0,
     destinationName: destinationName,
   );
 }

@@ -645,6 +645,40 @@ class NavigationController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Chủ động lấy vị trí GPS hiện tại (xin quyền nếu chưa cấp) để điền vào ô địa chỉ.
+  Future<LatLng?> fetchCurrentGps() async {
+    if (me != null) return me;
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        onToast?.call('Hãy bật Dịch vụ định vị (GPS) trên điện thoại');
+        return null;
+      }
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm == LocationPermission.denied ||
+          perm == LocationPermission.deniedForever) {
+        onToast?.call('Hãy cấp quyền vị trí cho trình duyệt / ứng dụng');
+        return null;
+      }
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 12),
+        ),
+      );
+      final loc = LatLng(pos.latitude, pos.longitude);
+      me = loc;
+      onCameraFollow?.call(loc, adaptiveZoom(0), 0);
+      notifyListeners();
+      return loc;
+    } catch (_) {
+      onToast?.call('Không lấy được tín hiệu GPS lúc này, thử lại ở nơi thoáng');
+      return null;
+    }
+  }
+
   void recenter() {
     followUser = true;
     if (me != null) {
