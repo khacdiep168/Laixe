@@ -1,0 +1,31 @@
+name: lai_xe_an_toan
+description: Dẫn đường 3D kèm cảnh báo tốc độ, biển báo, camera phạt nguội tại Việt Nam
+publish_to: none
+version: 0.6.0+6
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_map: ^8.1.0
+  latlong2: ^0.9.1
+  geolocator: ^13.0.2
+  flutter_tts: ^4.2.0
+  http: ^1.2.0
+  wakelock_plus: ^1.2.8
+  shared_preferences: ^2.3.0
+  path_provider: ^2.1.4
+  connectivity_plus: ^6.1.0
+  webview_windows: ^0.4.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/map3d.html
