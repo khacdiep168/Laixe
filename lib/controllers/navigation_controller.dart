@@ -431,9 +431,7 @@ class NavigationController extends ChangeNotifier {
     bool simulate = false,
   }) async {
     _lastRoute = DateTime.now();
-    await store
-        .file('trip.json')
-        .writeAsString(encodeTrip(readyTrip, to, vehicle.index));
+    await store.saveTripJson(encodeTrip(readyTrip, to, vehicle.index));
     if (_disposed) return;
 
     origin = from;
@@ -490,13 +488,13 @@ class NavigationController extends ChangeNotifier {
   }
 
   Future<void> loadSavedTrip() async {
-    final f = store.file('trip.json');
-    if (!await f.exists()) {
+    final raw = await store.loadTripJson();
+    if (raw == null || raw.isEmpty) {
       onToast?.call('Chưa có tuyến nào được lưu');
       return;
     }
     try {
-      final decoded = decodeSavedTrip(await f.readAsString());
+      final decoded = decodeSavedTrip(raw);
       if (_disposed) return;
       vehicle = decoded.vehicle;
       origin = decoded.trip.points.isNotEmpty ? decoded.trip.points.first : null;

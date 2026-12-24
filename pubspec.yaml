@@ -19,6 +19,7 @@ dependencies:
   path_provider: ^2.1.4
   connectivity_plus: ^6.1.0
   webview_windows: ^0.4.0
+  web: ^1.1.0
 
 dev_dependencies:
   flutter_test:

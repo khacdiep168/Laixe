@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:isolate';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import '../models/models.dart';
@@ -141,9 +141,8 @@ Area parseArea(String body) {
   return Area(roads, alerts);
 }
 
-/// Chạy `parseArea` trên Isolate riêng để không gây giật/đơ UI thread.
-Future<Area> parseAreaInIsolate(String body) =>
-    Isolate.run(() => parseArea(body));
+/// Chạy `parseArea` trên Isolate riêng (Mobile/Desktop) hoặc async (Web) để không đơ UI.
+Future<Area> parseAreaInIsolate(String body) => compute(parseArea, body);
 
 Future<Area> loadAreaOnline(LatLng c, {int radius = 1200}) async {
   final raw = await fetchAreaRaw(c, radius);

@@ -1,4 +1,4 @@
-name: Flutter CI & Build Android APK + iOS IPA
+name: Flutter CI & Build Android APK + iOS IPA + GitHub Pages
 
 on:
   push:
@@ -6,6 +6,15 @@ on:
   pull_request:
     branches: [main, master]
   workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 jobs:
   analyze-and-test:
@@ -19,6 +28,29 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
+
+  deploy-github-pages:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: analyze-and-test
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build Flutter Web for GitHub Pages
+        run: flutter build web --release --base-href "/Laixe/" --no-wasm-dry-run
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+      - id: deployment
+        uses: actions/deploy-pages@v4
 
   build-android-apk:
     needs: analyze-and-test
@@ -35,13 +67,7 @@ jobs:
           cache: true
       - run: flutter pub get
       - name: Build Android Release APK
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-        run: |
-          flutter build apk --release \
-            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
+        run: flutter build apk --release
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
@@ -59,13 +85,7 @@ jobs:
           cache: true
       - run: flutter pub get
       - name: Build iOS Release (No Codesign)
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-        run: |
-          flutter build ios --release --no-codesign \
-            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
+        run: flutter build ios --release --no-codesign
       - name: Package Unsigned IPA
         run: |
           mkdir -p build/ios/ipa/Payload

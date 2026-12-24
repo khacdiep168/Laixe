@@ -97,11 +97,29 @@
 
   function postToFlutter(payload) {
     try {
+      const msg = JSON.stringify(payload);
       if (window.chrome && window.chrome.webview) {
-        window.chrome.webview.postMessage(JSON.stringify(payload));
+        window.chrome.webview.postMessage(msg);
+      } else if (window.parent && window.parent !== window) {
+        window.parent.postMessage(msg, '*');
       }
     } catch (_) {}
   }
+
+  // Hỗ trợ nhận lệnh từ Flutter Web qua postMessage (iframe)
+  window.addEventListener('message', (ev) => {
+    try {
+      const m = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+      if (!m || !m.cmd) return;
+      if (m.cmd === 'setCamera') window.setCamera(m.lat, m.lon, m.zoom, m.bearing, m.pitch, m.animate);
+      else if (m.cmd === 'set3dMode') window.set3dMode(m.enabled);
+      else if (m.cmd === 'setNightMode') window.setNightMode(m.night);
+      else if (m.cmd === 'setRoute') window.setRoute(m.coords, m.origin, m.goal);
+      else if (m.cmd === 'fitRouteBounds') window.fitRouteBounds(m.coords);
+      else if (m.cmd === 'setVehicle') window.setVehicle(m.lat, m.lon, m.heading, m.vehicle, m.useIcon, m.headingUp);
+      else if (m.cmd === 'setMarkers') window.setMarkers(m.alerts, m.community);
+    } catch (_) {}
+  });
 
   map.on('dragstart', () => postToFlutter({ type: 'user_drag' }));
   map.on('wheel', () => postToFlutter({ type: 'user_drag' }));

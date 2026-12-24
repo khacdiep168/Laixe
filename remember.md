@@ -4,7 +4,7 @@
 >
 > **Ngày cập nhật:** 24/12/2026  
 > **Thư mục dự án:** `e:\Vibe Coding\laixe`  
-> **Nền tảng:** Flutter (Android + iOS + Windows Desktop) — Flutter `3.50.4` (`C:\src\flutter`), `nuget.exe` (`C:\src\tools`)  
+> **Nền tảng:** Flutter (Android + iOS + Windows Desktop + Web/PWA GitHub Pages tại `https://khacdiep168.github.io/Laixe/`) — Flutter `3.50.4` (`C:\src\flutter`), `nuget.exe` (`C:\src\tools`)  
 > **Phiên bản hiện tại:** `0.6.0+6` (Đầy đủ **4 loại xe** gồm cả Xe tải 3D, **Bản đồ 3D WebGL MapLibre GL + OpenFreeMap** tự xoay thẳng theo đầu xe, nhập trực tiếp **A → B**, **Backend Supabase PostGIS đang hoạt động** tại `https://sjanyvewarxdjqapnvhn.supabase.co`, **Tra cứu phạt nguội CSGT**, **Cài đặt dung sai/camera/Supabase**, **GitHub Actions build Android APK + iOS IPA** tại `https://github.com/khacdiep168/Laixe`; `flutter analyze`: 0 lỗi / 0 cảnh báo; `flutter test`: 10/10 pass).
 
 ---
