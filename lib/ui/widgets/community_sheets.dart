@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 import '../../services/community_store.dart';
 
 class NewReportInput {
@@ -28,7 +29,7 @@ Future<NewReportInput?> showCommunityReportSheet(BuildContext context) {
   return showModalBottomSheet<NewReportInput>(
     context: context,
     showDragHandle: true,
-    builder: (_) => const _NewReportSheetBody(),
+    builder: (_) => const PointerInterceptor(child: _NewReportSheetBody()),
   );
 }
 
@@ -116,69 +117,71 @@ Future<String?> showCommunityDetailSheet(
   return showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
-    builder: (ctx) => Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              CircleAvatar(
-                backgroundColor: reportColor(report.type),
-                foregroundColor: Colors.white,
-                child: Icon(reportIcon(report.type)),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      report.type == ReportType.speedLimit &&
-                              report.speedLimit != null
-                          ? '${report.type.label}: ${report.speedLimit} km/h'
-                          : report.type.label,
-                      style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                    ),
-                    Text(
-                      'Xác nhận: ${report.confirmations} • Báo hết: ${report.dismissals}',
-                      style: Theme.of(ctx).textTheme.bodySmall,
-                    ),
-                  ],
+    builder: (ctx) => PointerInterceptor(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: reportColor(report.type),
+                  foregroundColor: Colors.white,
+                  child: Icon(reportIcon(report.type)),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  icon: const Icon(Icons.thumb_up_alt_outlined),
-                  label: const Text('Vẫn còn'),
-                  onPressed: () => Navigator.pop(ctx, 'up'),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        report.type == ReportType.speedLimit &&
+                                report.speedLimit != null
+                            ? '${report.type.label}: ${report.speedLimit} km/h'
+                            : report.type.label,
+                        style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                      ),
+                      Text(
+                        'Xác nhận: ${report.confirmations} • Báo hết: ${report.dismissals}',
+                        style: Theme.of(ctx).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.thumb_down_alt_outlined),
-                  label: const Text('Đã hết'),
-                  onPressed: () => Navigator.pop(ctx, 'down'),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    icon: const Icon(Icons.thumb_up_alt_outlined),
+                    label: const Text('Vẫn còn'),
+                    onPressed: () => Navigator.pop(ctx, 'up'),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.outlined(
-                tooltip: 'Xóa báo cáo',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => Navigator.pop(ctx, 'delete'),
-              ),
-            ],
-          ),
-        ],
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.thumb_down_alt_outlined),
+                    label: const Text('Đã hết'),
+                    onPressed: () => Navigator.pop(ctx, 'down'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.outlined(
+                  tooltip: 'Xóa báo cáo',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => Navigator.pop(ctx, 'delete'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     ),
   );

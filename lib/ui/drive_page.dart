@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:pointer_interceptor/pointer_interceptor.dart';
 import '../controllers/navigation_controller.dart';
 import '../core/theme.dart';
 import '../models/models.dart';
@@ -765,15 +766,18 @@ class _DrivePageState extends State<DrivePage> {
                         top: 0,
                         left: 0,
                         right: 0,
-                        child: t == null
-                            ? _buildPlannerTopCard(c)
-                            : _buildNavBanner(c),
+                        child: PointerInterceptor(
+                          child: t == null
+                              ? _buildPlannerTopCard(c)
+                              : _buildNavBanner(c),
+                        ),
                       ),
                       // Cột phải: Các nút tròn trắng tối giản chuẩn Google Maps 3D
                       Positioned(
                         right: 0,
                         bottom: t != null ? 92 : 12,
-                        child: Column(
+                        child: PointerInterceptor(
+                          child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (!c.followUser) ...[
@@ -847,51 +851,63 @@ class _DrivePageState extends State<DrivePage> {
                               itemBuilder: (_) => const [
                                 PopupMenuItem(
                                   value: 'fine',
-                                  child: ListTile(
-                                    dense: true,
-                                    leading: Icon(Icons.policy_outlined),
-                                    title: Text('Tra cứu phạt nguội (CSGT)'),
+                                  child: PointerInterceptor(
+                                    child: ListTile(
+                                      dense: true,
+                                      leading: Icon(Icons.policy_outlined),
+                                      title: Text('Tra cứu phạt nguội (CSGT)'),
+                                    ),
                                   ),
                                 ),
                                 PopupMenuItem(
                                   value: 'settings',
-                                  child: ListTile(
-                                    dense: true,
-                                    leading: Icon(Icons.tune),
-                                    title: Text('Cài đặt lái xe & tốc độ'),
+                                  child: PointerInterceptor(
+                                    child: ListTile(
+                                      dense: true,
+                                      leading: Icon(Icons.tune),
+                                      title: Text('Cài đặt lái xe & tốc độ'),
+                                    ),
                                   ),
                                 ),
                                 PopupMenuDivider(),
                                 PopupMenuItem(
                                   value: 'theme',
-                                  child: ListTile(
-                                    dense: true,
-                                    leading: Icon(Icons.brightness_6),
-                                    title: Text('Chế độ Ngày / Đêm'),
+                                  child: PointerInterceptor(
+                                    child: ListTile(
+                                      dense: true,
+                                      leading: Icon(Icons.brightness_6),
+                                      title: Text('Chế độ Ngày / Đêm'),
+                                    ),
                                   ),
                                 ),
                                 PopupMenuItem(
                                   value: 'hud',
-                                  child: ListTile(
-                                    dense: true,
-                                    leading: Icon(Icons.speed),
-                                    title: Text('Chế độ HUD kính lái'),
+                                  child: PointerInterceptor(
+                                    child: ListTile(
+                                      dense: true,
+                                      leading: Icon(Icons.speed),
+                                      title: Text('Chế độ HUD kính lái'),
+                                    ),
                                   ),
                                 ),
                                 PopupMenuItem(
                                   value: 'logs',
-                                  child: ListTile(
-                                    dense: true,
-                                    leading: Icon(Icons.history),
-                                    title: Text('Nhật ký hành trình'),
+                                  child: PointerInterceptor(
+                                    child: ListTile(
+                                      dense: true,
+                                      leading: Icon(Icons.history),
+                                      title: Text('Nhật ký hành trình'),
+                                    ),
                                   ),
                                 ),
                                 PopupMenuItem(
                                   value: 'offline',
-                                  child: ListTile(
-                                    dense: true,
-                                    leading: Icon(Icons.download),
-                                    title: Text('Bản đồ offline'),
+                                  child: PointerInterceptor(
+                                    child: ListTile(
+                                      dense: true,
+                                      leading: Icon(Icons.download),
+                                      title: Text('Bản đồ offline'),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -905,12 +921,15 @@ class _DrivePageState extends State<DrivePage> {
                             ),
                           ],
                         ),
+                        ),
                       ),
                       // Góc dưới trái: Biển tốc độ vuông + tốc độ hiện tại
                       Positioned(
                         left: 0,
                         bottom: t != null ? 92 : 12,
-                        child: _buildSpeedPill(c),
+                        child: PointerInterceptor(
+                          child: _buildSpeedPill(c),
+                        ),
                       ),
                       // Đáy màn hình khi đang dẫn đường: Thanh Thời gian • Khoảng cách • Thoát
                       if (t != null)
@@ -918,7 +937,9 @@ class _DrivePageState extends State<DrivePage> {
                           left: 0,
                           right: 0,
                           bottom: 6,
-                          child: _buildBottomNavBar(c, t),
+                          child: PointerInterceptor(
+                            child: _buildBottomNavBar(c, t),
+                          ),
                         ),
                     ],
                   ),
