@@ -29,7 +29,7 @@ Future<NewReportInput?> showCommunityReportSheet(BuildContext context) {
   return showModalBottomSheet<NewReportInput>(
     context: context,
     showDragHandle: true,
-    builder: (_) => const PointerInterceptor(child: _NewReportSheetBody()),
+    builder: (_) => PointerInterceptor(child: const _NewReportSheetBody()),
   );
 }
 

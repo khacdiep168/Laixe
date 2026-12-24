@@ -848,11 +848,11 @@ class _DrivePageState extends State<DrivePage> {
                                 if (val == 'offline') _openOffline();
                                 if (val == 'hud') _openHud();
                               },
-                              itemBuilder: (_) => const [
+                              itemBuilder: (_) => [
                                 PopupMenuItem(
                                   value: 'fine',
                                   child: PointerInterceptor(
-                                    child: ListTile(
+                                    child: const ListTile(
                                       dense: true,
                                       leading: Icon(Icons.policy_outlined),
                                       title: Text('Tra cứu phạt nguội (CSGT)'),
@@ -862,18 +862,18 @@ class _DrivePageState extends State<DrivePage> {
                                 PopupMenuItem(
                                   value: 'settings',
                                   child: PointerInterceptor(
-                                    child: ListTile(
+                                    child: const ListTile(
                                       dense: true,
                                       leading: Icon(Icons.tune),
                                       title: Text('Cài đặt lái xe & tốc độ'),
                                     ),
                                   ),
                                 ),
-                                PopupMenuDivider(),
+                                const PopupMenuDivider(),
                                 PopupMenuItem(
                                   value: 'theme',
                                   child: PointerInterceptor(
-                                    child: ListTile(
+                                    child: const ListTile(
                                       dense: true,
                                       leading: Icon(Icons.brightness_6),
                                       title: Text('Chế độ Ngày / Đêm'),
@@ -883,7 +883,7 @@ class _DrivePageState extends State<DrivePage> {
                                 PopupMenuItem(
                                   value: 'hud',
                                   child: PointerInterceptor(
-                                    child: ListTile(
+                                    child: const ListTile(
                                       dense: true,
                                       leading: Icon(Icons.speed),
                                       title: Text('Chế độ HUD kính lái'),
@@ -893,7 +893,7 @@ class _DrivePageState extends State<DrivePage> {
                                 PopupMenuItem(
                                   value: 'logs',
                                   child: PointerInterceptor(
-                                    child: ListTile(
+                                    child: const ListTile(
                                       dense: true,
                                       leading: Icon(Icons.history),
                                       title: Text('Nhật ký hành trình'),
@@ -903,7 +903,7 @@ class _DrivePageState extends State<DrivePage> {
                                 PopupMenuItem(
                                   value: 'offline',
                                   child: PointerInterceptor(
-                                    child: ListTile(
+                                    child: const ListTile(
                                       dense: true,
                                       leading: Icon(Icons.download),
                                       title: Text('Bản đồ offline'),
