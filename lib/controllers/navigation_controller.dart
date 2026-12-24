@@ -64,6 +64,9 @@ class NavigationController extends ChangeNotifier {
   double simSpeedKmh = 58;
 
   LatLng? me;
+  LatLng? _prevGpsPos;
+  DateTime? _prevGpsTime;
+  double _smoothSpeedKmh = 0;
   LatLng? _lastCamPos;
   double _lastCamHeading = -999;
   LatLng? _loadedAt;
@@ -218,11 +221,46 @@ class NavigationController extends ChangeNotifier {
 
     final here = LatLng(pos.latitude, pos.longitude);
     final now = nowOverride ?? DateTime.now();
-    final kmh = (pos.speed.clamp(0, 100) * 3.6).round();
 
-    if (kmh > 5 && pos.heading >= 0) {
-      heading = pos.heading;
-      hasHeading = true;
+    // Tính tốc độ thực tế của xe: ưu tiên cảm biến GPS `pos.speed`;
+    // nếu trình duyệt (Safari/Web) trả speed <= 0 thì tự tính từ quãng đường / thời gian giữa 2 mẫu GPS thật.
+    double rawKmh = pos.speed > 0.3 ? (pos.speed.clamp(0, 100) * 3.6) : 0.0;
+    double? computedBearing;
+
+    if (_prevGpsPos != null && _prevGpsTime != null && !simulator.isRunning) {
+      final dtSec = now.difference(_prevGpsTime!).inMilliseconds / 1000.0;
+      if (dtSec >= 0.4 && dtSec <= 10.0) {
+        final movedM = dist.as(LengthUnit.Meter, _prevGpsPos!, here);
+        if (movedM >= 2.5 && movedM < 500) {
+          computedBearing = (dist.bearing(_prevGpsPos!, here) + 360) % 360;
+          if (rawKmh <= 0) {
+            rawKmh = ((movedM / dtSec) * 3.6).clamp(0.0, 180.0);
+          }
+        }
+      }
+    }
+    _prevGpsPos = here;
+    _prevGpsTime = now;
+
+    // Làm mượt tốc độ để đồng hồ không bị nhảy số đột ngột do nhiễu GPS.
+    if (simulator.isRunning) {
+      _smoothSpeedKmh = rawKmh;
+    } else if (rawKmh < 1.5) {
+      _smoothSpeedKmh = 0;
+    } else {
+      _smoothSpeedKmh =
+          _smoothSpeedKmh == 0 ? rawKmh : (_smoothSpeedKmh * 0.35 + rawKmh * 0.65);
+    }
+    final kmh = _smoothSpeedKmh.round();
+
+    if (kmh > 3) {
+      if (pos.heading >= 0 && pos.heading <= 360 && !pos.heading.isNaN && pos.speed > 0.3) {
+        heading = pos.heading;
+        hasHeading = true;
+      } else if (computedBearing != null) {
+        heading = computedBearing;
+        hasHeading = true;
+      }
     }
 
     if (_sessionStart != null) {
@@ -444,6 +482,7 @@ class NavigationController extends ChangeNotifier {
     required LatLng from,
     required LatLng to,
     bool simulate = false,
+    bool fitOverview = false,
   }) async {
     _lastRoute = DateTime.now();
     await store.saveTripJson(encodeTrip(readyTrip, to, vehicle.index));
@@ -465,20 +504,27 @@ class NavigationController extends ChangeNotifier {
       return;
     }
 
-    // Nếu đi từ điểm A khác vị trí hiện tại, tạm mở góc nhìn bao trọn toàn tuyến A → B.
-    final fromCurrent = me != null && dist(me!, from) < 100;
-    if (readyTrip.points.length >= 2) {
+    // Khi bấm "Bắt đầu đi (GPS)", luôn ưu tiên bám theo vị trí GPS thật của xe.
+    // Nếu chỉ bấm "Xem tuyến" (fitOverview == true), zoom bao trọn toàn tuyến A → B.
+    if (readyTrip.points.length >= 2 && !hasHeading) {
       heading = (dist.bearing(readyTrip.points[0], readyTrip.points[1]) + 360) % 360;
       hasHeading = true;
     }
-    followUser = fromCurrent;
-    notifyListeners();
-    if (fromCurrent && me != null) {
-      _lastCamPos = me;
-      _lastCamHeading = headingUp ? heading : 0.0;
-      onCameraFollow?.call(me!, adaptiveZoom(speed), _lastCamHeading);
-    } else if (readyTrip.points.length >= 2) {
-      onFitRouteBounds?.call(readyTrip.points);
+
+    if (fitOverview) {
+      followUser = false;
+      notifyListeners();
+      if (readyTrip.points.length >= 2) {
+        onFitRouteBounds?.call(readyTrip.points);
+      }
+    } else {
+      followUser = true;
+      headingUp = true;
+      notifyListeners();
+      final focus = me ?? from;
+      _lastCamPos = focus;
+      _lastCamHeading = heading;
+      onCameraFollow?.call(focus, adaptiveZoom(speed), heading);
     }
 
     audio.enqueue(
@@ -660,6 +706,14 @@ class NavigationController extends ChangeNotifier {
     _polylineIdx = 0;
     remainingMeters = demo.trip.km * 1000;
     startSimulationOnTrip(demo.trip);
+  }
+
+  void showRouteOverview() {
+    final t = trip;
+    if (t == null || t.points.length < 2) return;
+    followUser = false;
+    notifyListeners();
+    onFitRouteBounds?.call(t.points);
   }
 
   void setFollowUser(bool v) {

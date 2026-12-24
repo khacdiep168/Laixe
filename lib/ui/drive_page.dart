@@ -152,8 +152,8 @@ class _DrivePageState extends State<DrivePage> {
     _toast('Đã chọn vị trí hiện tại theo GPS');
   }
 
-  /// Tự động tìm tọa độ A và B (kể cả khi người dùng chỉ gõ chữ mà chưa bấm gợi ý) rồi dẫn đường.
-  Future<void> _executeRouteAB({required bool simulate}) async {
+  /// Tự động tìm tọa độ A và B (kể cả khi người dùng chỉ gõ chữ mà chưa bấm gợi ý) rồi dẫn đường theo GPS thật.
+  Future<void> _executeRouteAB({required bool fitOverview}) async {
     _fromFocus.unfocus();
     _toFocus.unfocus();
     setState(() {
@@ -218,7 +218,8 @@ class _DrivePageState extends State<DrivePage> {
         trip,
         from: from.pos,
         to: to.pos,
-        simulate: simulate,
+        simulate: false,
+        fitOverview: fitOverview,
       );
     } catch (_) {
       _toast('Lỗi tìm đường A → B. Kiểm tra kết nối mạng rồi thử lại');
@@ -447,7 +448,7 @@ class _DrivePageState extends State<DrivePage> {
                             focusNode: _toFocus,
                             textInputAction: TextInputAction.search,
                             onChanged: (q) => _onFieldChanged(q, isFrom: false),
-                            onSubmitted: (_) => _executeRouteAB(simulate: false),
+                            onSubmitted: (_) => _executeRouteAB(fitOverview: false),
                             decoration: InputDecoration(
                               hintText: 'Nhập Điểm đến (B), VD: Sân bay Tân Sơn Nhất',
                               prefixIcon: const Icon(
@@ -518,27 +519,20 @@ class _DrivePageState extends State<DrivePage> {
                     Expanded(
                       child: OutlinedButton.icon(
                         icon: const Icon(Icons.route, size: 18),
-                        label: const Text('Tìm đường A→B'),
+                        label: const Text('Xem tuyến'),
                         onPressed: _routing
                             ? null
-                            : () => _executeRouteAB(simulate: false),
+                            : () => _executeRouteAB(fitOverview: true),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: FilledButton.icon(
-                        icon: const Icon(Icons.play_arrow, size: 18),
-                        label: const Text('Chạy 3D giả lập'),
+                        icon: const Icon(Icons.navigation, size: 18),
+                        label: const Text('Bắt đầu đi (GPS)'),
                         onPressed: _routing
                             ? null
-                            : () {
-                                if (_toCtrl.text.trim().isEmpty &&
-                                    _fromCtrl.text.trim().isEmpty) {
-                                  c.toggleSimulator();
-                                } else {
-                                  _executeRouteAB(simulate: true);
-                                }
-                              },
+                            : () => _executeRouteAB(fitOverview: false),
                       ),
                     ),
                   ],
@@ -756,9 +750,9 @@ class _DrivePageState extends State<DrivePage> {
       child: Row(
         children: [
           IconButton.filledTonal(
-            tooltip: c.isSimulating ? 'Dừng giả lập' : 'Chạy giả lập tuyến này',
-            icon: Icon(c.isSimulating ? Icons.stop : Icons.play_arrow),
-            onPressed: c.toggleSimulator,
+            tooltip: 'Xem toàn tuyến A → B',
+            icon: const Icon(Icons.alt_route),
+            onPressed: c.showRouteOverview,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -903,7 +897,7 @@ class _DrivePageState extends State<DrivePage> {
                               onTap: _openCommunityReport,
                             ),
                             const SizedBox(height: 10),
-                            // Menu phụ: Tra cứu phạt nguội, Cài đặt, Ngày/Đêm, HUD, Nhật ký, Offline
+                            // Menu phụ: Tra cứu phạt nguội, Cài đặt, Ngày/Đêm, HUD, Nhật ký, Offline, Giả lập Test
                             PopupMenuButton<String>(
                               tooltip: 'Tiện ích khác',
                               onSelected: (val) {
@@ -913,6 +907,7 @@ class _DrivePageState extends State<DrivePage> {
                                 if (val == 'logs') _openTripLogs();
                                 if (val == 'offline') _openOffline();
                                 if (val == 'hud') _openHud();
+                                if (val == 'sim') c.toggleSimulator();
                               },
                               itemBuilder: (_) => [
                                 PopupMenuItem(
@@ -973,6 +968,25 @@ class _DrivePageState extends State<DrivePage> {
                                       dense: true,
                                       leading: Icon(Icons.download),
                                       title: Text('Bản đồ offline'),
+                                    ),
+                                  ),
+                                ),
+                                const PopupMenuDivider(),
+                                PopupMenuItem(
+                                  value: 'sim',
+                                  child: PointerInterceptor(
+                                    child: ListTile(
+                                      dense: true,
+                                      leading: Icon(
+                                        c.isSimulating
+                                            ? Icons.stop_circle_outlined
+                                            : Icons.science_outlined,
+                                      ),
+                                      title: Text(
+                                        c.isSimulating
+                                            ? 'Dừng chạy thử giả lập'
+                                            : 'Chạy thử giả lập (Test)',
+                                      ),
                                     ),
                                   ),
                                 ),

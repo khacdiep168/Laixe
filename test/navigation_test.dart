@@ -210,6 +210,22 @@ void main() {
       expect(rem.first, lessThan(5000));
     });
 
+    test('computes real vehicle speed & heading from GPS fixes when pos.speed is 0', () {
+      final ctrl = NavigationController();
+      ctrl.audio.enabled = false;
+      final t0 = DateTime(2026, 12, 24, 12, 0, 0);
+      final t1 = t0.add(const Duration(seconds: 2));
+
+      // Di chuyển ~22.2m về hướng Bắc trong 2 giây => ~40 km/h, heading ~0°
+      ctrl.onMove(_pos(const LatLng(10.7700, 106.7000), speedMs: 0), nowOverride: t0);
+      ctrl.onMove(_pos(const LatLng(10.7702, 106.7000), speedMs: 0), nowOverride: t1);
+
+      expect(ctrl.speed, inInclusiveRange(35, 45));
+      expect(ctrl.hasHeading, isTrue);
+      expect(angleDiff(ctrl.heading, 0), lessThan(5));
+      ctrl.dispose();
+    });
+
     test('overspeedTolerance suppresses minor exceedances until threshold', () {
       final ctrl = NavigationController();
       ctrl.audio.enabled = false;
